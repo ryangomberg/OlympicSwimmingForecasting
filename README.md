@@ -20,16 +20,14 @@ This project develops and compares time series models (Shifted Exponential Decay
 ### Model Evaluation
 
 ## Notable Results
+* Analysis on five events revealed a convex, decaying trend, where medalist times drop steeply before tapering off in the recent Olympic seasons, closely resembling a weakly stationary series
+* Concluded that implementing multi-step forecasts for gold medalist times requires adjusting for conservative estimates in historical trend curves, as univariate time series models frequently overestimate out-of-sample validation times (ME $<$ 0)
+* Holt’s Damped Trend proved most consistent among the five tested events, delivering under 1\% validation MAPE while avoiding both plateaus in times as well as inflated forecast uncertainty
+* The resulting parameters for each model may not always perfectly extrapolate over a broader horizon (i.e. asymptote boundary for Shifted Exponential Decay, damping parameter in Holt's Damped Trend, and lag-1 coefficient for ARIMA(1, 1, 0)
+* Identified moderated parameter tuning, incorporating drift, and restricting the window observations as plausible improvements to overestimation and reliable forecasts
 
 
 ## Repository Structure
-
-## Technologies
-### Data
-
-### Software
-
-### Repositories/Packages
 ```
 OlympicSwimmingForecasting/
 │             
@@ -44,6 +42,14 @@ OlympicSwimmingForecasting/
 │
 └── README.md
 ```
+
+## Technologies
+### Data
+
+### Software
+
+### Packages
+
 
 ## Report
 See report/OlympicSwimming.pdf
