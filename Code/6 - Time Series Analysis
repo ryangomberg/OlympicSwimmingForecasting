@@ -1,0 +1,521 @@
+6 - Time Series Analysis
+
+Dashed lines indicate the cutoff for each code block.
+
+---------- CODE ----------
+
+import statsmodels.api as sm
+from scipy.optimize import curve_fit
+from statsmodels.tsa.holtwinters import Holt
+from statsmodels.tsa.arima.model import ARIMA
+
+def get_time_series_data(df, stroke, distance, gender):
+    """ Returns a DataFrame that is prepared for time series models, designed to forecast gold medalist times
+        Arguments: The preprocessed dataset, Stroke, Distance, and Gender.
+        Returns: A (3 x (t + 1)) DataFrame of the prepared time series data with the following columns:
+            - Year: the year corresponding to that Olympic season
+            - Results: the fastest time for that olympic season in the specified event
+            - t: obtained by mapping the olympic season to a discrete time point, omitting years where the given
+            event was not held
+    """
+
+    # Obtain a filtered DataFrame that matches the specified event and returns results for only gold medalists
+    subset = df[(df['Stroke'] == stroke) & (df['Distance'] == distance) & (df['Gender'] == gender) & (df['Rank'] == 1)].copy()
+
+    # Return nothing if no such combination of gender, distance, and stroke exists
+    if subset.empty:
+        print(f"No data found for {gender} {distance} {stroke}.")
+        return None
+
+    # Return only the fastest time for that year as a new DataFrame
+    ts_data = subset.groupby('Year')['Results'].min().reset_index()
+    ts_data = ts_data.sort_values('Year').reset_index(drop = True)
+
+    # Add a column that maps each year to a discrete point in time, increasing by 1 for each olympic season
+    ts_data['t'] = range(len(ts_data))
+    return ts_data
+
+# Example using the get_time_series_data function with the Mens 100m freestyle event
+free_100mens = get_time_series_data(df, 'Freestyle', '100m', 'Men')
+free_100mens.T
+
+-------------------------
+
+# Exponential decay fit
+def exp_decay(t, a, b, c):
+    """ Shifted exponential decay fit of the form: y(t) = c + a * exp(-b * t)
+    """
+    return c + a * np.exp(-b * t)
+
+def fit_candidate_models(t_vals, y_vals):
+    """ Fits the time series data on Shifted Exponential Decay, Holt's Damped Trend, and
+        ARIMA(1, 1, 0) models
+    """
+    y_min, y_max = float(np.min(y_vals)), float(np.max(y_vals))
+    p0 = [max(y_max - y_min, 1.0), 0.05, max(y_min - 5.0, 0.0)]
+    bounds = ([-np.inf, -1.0, -np.inf], [np.inf, 2.0, y_min + 1e-6])
+
+    try:
+        popt, _ = curve_fit(exp_decay, t_vals, y_vals, p0=p0, bounds=bounds, maxfev=10000)
+        exp_fit = {"a": popt[0], "b": popt[1], "c": popt[2]}
+    except RuntimeError:
+        exp_fit = None
+
+    holt_damped_fit = Holt(y_vals, damped_trend=True).fit(optimized=True)
+    arima_fit = ARIMA(y_vals, order=(1, 1, 0)).fit()
+
+    return exp_fit, holt_damped_fit, arima_fit
+
+-------------------------
+
+# Validation Set metric comparison
+def model_summary_performance(ts_data, split_t = 20):
+    """ Builds a training and validation set, fits three different models:
+            - Linear Trend in Time
+            - Quadratic Trend in Time
+            - Holt's Exponential Smoothing
+        Arguments: Data prepared for time series analysis (as obtained 
+        through the get_time_series_data function) and the cutoff time 
+        between the training and validation data (split_t)
+        Output:
+            - Predictions on the validation set for each model (val_results)
+            - Validation metrics for each models: MSE, RMSE, MAPE (metrics_df)
+            - The coefficients and their corresponding p-values, if applicable, 
+              for each model (coef_df)
+            - Each of the three fitted models (linear_fit, quad_fit, holt_fit)
+    """
+    # Creating training and validation sets
+    train_data = ts_data[ts_data['t'] < split_t].copy()
+    val_data = ts_data[ts_data['t'] >= split_t].copy()
+    
+    if val_data.empty:
+        print("Validation set is empty. Check your split threshold or dataset length.")
+        return None, None
+        
+    y_train = train_data['Results']
+    t_train = train_data["t"].astype(float).values
+    steps_to_val = len(val_data)
+    val_t = val_data["t"].astype(float).values
+    
+    # Fitting models on the training data
+    # Shifted Exponential Decay
+    y_min, y_max = float(np.min(y_train)), float(np.max(y_train))
+    p0 = [max(y_max - y_min, 1.0), 0.05, max(y_min - 5.0, 0.0)]
+    bounds = ([-np.inf, -1.0, -np.inf], [np.inf, 2.0, y_min + 1e-6])
+    try:
+        popt, _ = curve_fit(exp_decay, t_train, y_train, p0 = p0, bounds = bounds, maxfev = 10000)
+        exp_fit = {"a": popt[0], "b": popt[1], "c": popt[2]}
+        exp_preds = exp_decay(val_t, *popt)
+    except RuntimeError:
+        holt_fallback = Holt(y_train, damped_trend = True).fit(optimized = True)
+        exp_fit = None
+        exp_preds = holt_fallback.forecast(steps_to_val)
+        exp_preds = exp_preds.values if hasattr(exp_preds, "values") else exp_preds    
+
+    # Holt's Damped Linear Smoothing
+    holt_damped_fit = Holt(y_train, damped_trend = True).fit(optimized=True)
+    
+    # ARIMA(1, 1, 0) 
+    arima_fit = ARIMA(y_train, order = (1, 1, 0)).fit()
+    
+    # Forecast on the validation set
+    steps_to_val = len(val_data)
+    val_t = val_data['t'].values
+    
+    # Generate forecasts on the validation set time indices 
+    holt_preds = holt_damped_fit.forecast(steps_to_val)
+    holt_preds_vals = holt_preds.values if hasattr(holt_preds, "values") else holt_preds
+
+    arima_preds = arima_fit.forecast(steps_to_val)
+    arima_preds_vals = arima_preds.values if hasattr(arima_preds, "values") else arima_preds
+    
+    # Build a validation results comparison dataframe
+    val_results = val_data[["t", "Year", "Results"]].copy()
+    val_results.rename(columns={"Results": "Actual"}, inplace=True)
+    val_results["Exp_Decay_Val_Pred"] = exp_preds
+    val_results["Holt_Damped_Val_Pred"] = holt_preds_vals
+    val_results["ARIMA_110_Val_Pred"] = arima_preds_vals
+    
+    # Calculate test set error metrics
+    y_true = val_results['Actual'].values
+
+    # Dictionary for our predicted values
+    models = {
+        "Exponential Decay": val_results["Exp_Decay_Val_Pred"].astype(float).values,
+        "Holt's Damped": val_results["Holt_Damped_Val_Pred"].astype(float).values,
+        "ARIMA(1,1,0)": val_results["ARIMA_110_Val_Pred"].astype(float).values,
+    }
+    
+    metrics_records = []
+    # Loop through each model key and their respective list of predicted values
+    # Then, compute the ME, MSE, and MAPE and add them to a new DataFrame
+    for model_name, y_pred in models.items():
+        me = np.mean(y_true - y_pred)
+        mse = np.mean((y_true - y_pred) ** 2)
+        mape = np.mean(np.abs((y_true - y_pred) / y_true)) * 100
+        
+        metrics_records.append({
+            "Model": model_name,
+            "Val_Mean Error (ME)": me,
+            "Val_MSE": mse,
+            "Val_MAPE (%)": mape,
+        })
+        
+    metrics_df = pd.DataFrame(metrics_records)
+    
+    return val_results, metrics_df, exp_fit, holt_damped_fit, arima_fit
+
+-------------------------
+
+def plot_gold_forecasts(ts_data, linear_fit, quad_fit, stroke, distance, gender, steps = 5):
+    """ Returns a plot of the historical fastest swim times for each event as well as 
+        forecasted fastest swim times for a specified number of olympic seasons into the future 
+        (chosen by steps). Forecasts are shown for each of the three model candidates: linear
+        trend in time, quadratic trend in time, and Holt's linear exponential smoothing
+        
+        Arguments: the time series data (as obtained through the get_time_series_data function),
+        the fitted models for linear and quadratic trend in time (as obtained in 
+        model_summary_performance), a given combination of Stroke, Distance, and Gender, and
+        the number of forecasted steps. The event must be as the same as the one fed into the 
+        previous two functions!
+
+        Output: A graph, plotted over olympic seasons, of the fastest time in the specified event,
+        including the forecasted time evolution of all three models. If there is no such combination 
+        of stroke, distance, and gender, no graph is produced
+    """
+    
+    ts_sorted = ts_data.sort_values("Year").reset_index(drop=True)
+    y_hist = ts_sorted["Results"].astype(float).values
+    t_hist = (
+        ts_sorted["t"].astype(float).values
+        if "t" in ts_sorted.columns
+        else np.arange(len(ts_sorted), dtype=float)
+    )
+    
+    # Extract last Olympic season
+    last_row = ts_sorted.iloc[-1]
+    last_t = float(last_row["t"]) if "t" in ts_sorted.columns else float(len(ts_sorted) - 1)
+    last_year = int(last_row["Year"])
+    last_result = float(last_row["Results"])
+
+    # Generate future time steps and their corresponding Olympic season
+    future_t_vals = np.array([last_t + i for i in range(1, steps + 1)], dtype=float)
+    future_years = [int(last_year + (i * 4)) for i in range(1, steps + 1)]
+
+    # Exponential Decay 
+    exp_fit, holt_damped_fit, arima_fit = fit_candidate_models(t_hist, y_hist)
+    exp_preds = exp_decay(future_t_vals, exp_fit["a"], exp_fit["b"], exp_fit["c"]).tolist()
+
+    # Holt's Damped Trend
+    holt_preds_raw = holt_damped_fit.forecast(steps)
+    holt_preds = (
+        holt_preds_raw.values.tolist()
+        if hasattr(holt_preds_raw, "values")
+        else list(holt_preds_raw)
+    )
+
+    # ARIMA(1, 1, 0)
+    arima_preds_raw = arima_fit.forecast(steps)
+    arima_preds = (
+        arima_preds_raw.values.tolist()
+        if hasattr(arima_preds_raw, "values")
+        else list(arima_preds_raw)
+    )
+
+    # Stitch the last time point with the first forecast point to seamlessly connect with forecasted values
+    plot_years = [last_year] + future_years
+    exp_plot_preds = [last_result] + exp_preds
+    holt_plot_preds = [last_result] + holt_preds
+    arima_plot_preds = [last_result] + arima_preds
+
+    # Coefficient Table
+    coef_compiled = []
+
+    if exp_fit is not None:
+        for param_name, param_val in [
+            ("Initial Amplitude (a)", exp_fit["a"]),
+            ("Decay Rate (b)", exp_fit["b"]),
+            ("Asymptote Floor (c)", exp_fit["c"]),
+        ]:
+            coef_compiled.append({
+                "Model": "Exponential Decay",
+                "Parameter": param_name,
+                "Value": param_val,
+                "P-Value": np.nan,
+            })
+
+    holt_params = [
+        "smoothing_level",
+        "smoothing_trend",
+        "damping_trend",
+        "initial_level",
+        "initial_trend",
+    ]
+    for param_name in holt_params:
+        if param_name in holt_damped_fit.params:
+            coef_compiled.append({
+                "Model": "Holt's Damped",
+                "Parameter": param_name,
+                "Value": holt_damped_fit.params[param_name],
+                "P-Value": np.nan,
+            })
+
+    param_names = arima_fit.param_names
+    for idx, param_name in enumerate(param_names):
+        p_val = (
+            arima_fit.pvalues[idx]
+            if hasattr(arima_fit, "pvalues") and len(arima_fit.pvalues) > idx
+            else np.nan
+        )
+        coef_compiled.append({
+            "Model": "ARIMA(1,1,0)",
+            "Parameter": param_name,
+            "Value": arima_fit.params[idx],
+            "P-Value": p_val,
+        })
+
+    coef_compiled_df = pd.DataFrame(coef_compiled)
+    
+    plt.figure(figsize = (12, 6))
+
+    # Plot the historically fastest times
+    plot = sns.lineplot(
+        data=ts_sorted,
+        x = "Year",
+        y = "Results",
+        marker="o",
+        color="#ffd700",
+        linewidth=3,
+        label="Fastest Event Time",
+    )
+
+    # Plot connected forecast trajectory
+    plt.plot(
+        plot_years,
+        exp_plot_preds,
+        label="Exponential Decay Forecast",
+        color="#4a90e2",
+        linestyle="--",
+        marker="s",
+        linewidth=2,
+    )
+    plt.plot(
+        plot_years,
+        holt_plot_preds,
+        label="Holt's Damped Forecast",
+        color="#2e8b57",
+        linestyle="--",
+        marker="^",
+        linewidth=2,
+    )
+    plt.plot(
+        plot_years,
+        arima_plot_preds,
+        label="ARIMA(1,1,0) Forecast",
+        color="#8a2be2",
+        linestyle="--",
+        marker="d",
+        linewidth=2,
+    )
+
+    # "Replot" the final historical time point over each forecast model for fluidity
+    plt.plot(last_year, last_result, marker="o", color="#ffd700", markersize=7, zorder=5)
+
+    # Combine all years for the x-axis ticks
+    all_years = sorted(list(ts_sorted["Year"].unique()) + future_years)
+    plt.xticks(all_years, rotation=45)
+
+    # Formatting
+    plt.title(
+        f"Fastest {gender}s {distance} {stroke} Times & Projections",
+        fontsize=14,
+        fontweight="bold",
+    )
+    plt.xlabel("Olympic Season", fontsize=12)
+    plt.ylabel("Time (Seconds)", fontsize=12)
+    plt.grid(True, linestyle="--", alpha=0.6)
+
+    plt.legend(loc="upper right")
+    plt.tight_layout()
+    plt.show()
+
+    return plot, coef_compiled_df
+
+-------------------------
+
+def calculate_prediction_intervals(ts_data, linear_fit, quad_fit, steps = 5):
+    """ Computes 95% prediction intervals for linear trend in time, quadratic trend in time,
+        and Holt linear exponential smoothing models across future Olympic seasons 
+        
+        Arguments: the time series data (as obtained through the get_time_series_data function),
+        the fitted models for linear and quadratic trend in time (as obtained in 
+        model_summary_performance), and number of Olympic steps to be forecasted
+        
+        Output: A DataFrame containing future seasons, predictions, and 95% lower/upper bounds.
+    """
+    
+    ts_sorted = ts_data.sort_values("Year").reset_index(drop=True)
+    y_hist = ts_sorted["Results"].astype(float).values
+    t_hist = (
+        ts_sorted["t"].astype(float).values
+        if "t" in ts_sorted.columns
+        else np.arange(len(ts_sorted), dtype=float)
+    )
+
+    last_row = ts_sorted.iloc[-1]
+    last_t = float(last_row["t"]) if "t" in ts_sorted.columns else float(len(ts_sorted) - 1)
+    last_year = int(last_row["Year"])
+
+    # Generate future time steps and Olympic calendar years
+    future_t_vals = np.array([last_t + i for i in range(1, steps + 1)], dtype=float)
+    future_years = [int(last_year + (i * 4)) for i in range(1, steps + 1)]
+
+    # Exponential Decay intervals (residual-based approximation)
+    y_min, y_max = float(np.min(y_hist)), float(np.max(y_hist))
+    p0 = [max(y_max - y_min, 1.0), 0.05, max(y_min - 5.0, 0.0)]
+    bounds = ([-np.inf, -1.0, -np.inf], [np.inf, 2.0, y_min + 1e-6])
+
+    try:
+        popt, pcov = curve_fit(exp_decay, t_hist, y_hist, p0 = p0, bounds = bounds, maxfev = 10000)
+        exp_preds = exp_decay(future_t_vals, *popt)
+        residuals = y_hist - exp_decay(t_hist, *popt)
+        dof = max(len(y_hist) - len(popt), 1)
+        sigma2 = float(np.sum(residuals ** 2)) / dof
+
+        # Parameter uncertainty contribution via numerical gradient (covariances)
+        eps = 1e-6
+        param_var = np.zeros(steps)
+        for idx_step, t_val in enumerate(future_t_vals):
+            grad = np.zeros(len(popt))
+            for p_i in range(len(popt)):
+                dp = np.zeros(len(popt))
+                dp[p_i] = eps
+                grad[p_i] = (exp_decay(t_val, *(popt + dp)) - exp_decay(t_val, *(popt - dp))) / (2 * eps)
+            cov_safe = np.nan_to_num(pcov, nan = 0.0, posinf = 0.0, neginf = 0.0)
+            param_var[idx_step] = max(float(grad @ cov_safe @ grad), 0.0)
+
+        exp_se = np.sqrt(sigma2 + param_var)
+        exp_lower = (exp_preds - 1.96 * exp_se).tolist()
+        exp_upper = (exp_preds + 1.96 * exp_se).tolist()
+        exp_preds_list = exp_preds.tolist()
+        
+    except RuntimeError:
+        holt_fb = Holt(y_hist, damped_trend = True).fit(optimized = True)
+        fb_raw = holt_fb.forecast(steps)
+        fb_preds = np.asarray(fb_raw.values if hasattr(fb_raw, "values") else fb_raw, dtype = float)
+        fb_se = np.std(y_hist - holt_fb.fittedvalues, ddof = 1)
+        exp_preds_list = fb_preds.tolist()
+        exp_lower = [float(p - 1.96 * fb_se * np.sqrt(1 + i * 0.2)) for i, p in enumerate(fb_preds, 1)]
+        exp_upper = [float(p + 1.96 * fb_se * np.sqrt(1 + i * 0.2)) for i, p in enumerate(fb_preds, 1)]
+
+    # Holt's Damped Trend intervals
+    holt_damped_fit = Holt(y_hist, damped_trend=True).fit(optimized=True)
+    holt_raw = holt_damped_fit.forecast(steps)
+    holt_preds_list = (
+        holt_raw.values.tolist() if hasattr(holt_raw, "values") else list(holt_raw)
+    )
+    holt_se = float(np.std(y_hist - holt_damped_fit.fittedvalues, ddof = 1))
+    holt_lower = [
+        float(pred - 1.96 * holt_se * np.sqrt(1 + i * 0.2))
+        for i, pred in enumerate(holt_preds_list, 1)
+    ]
+    holt_upper = [
+        float(pred + 1.96 * holt_se * np.sqrt(1 + i * 0.2))
+        for i, pred in enumerate(holt_preds_list, 1)
+    ]
+
+    # ARIMA(1, 1, 0) intervals
+    arima_fit = ARIMA(y_hist, order=(1, 1, 0)).fit()
+    arima_sf = arima_fit.get_forecast(steps=steps).summary_frame(alpha=0.05)
+    arima_preds_list = arima_sf["mean"].astype(float).tolist()
+    arima_lower = arima_sf["mean_ci_lower"].astype(float).tolist()
+    arima_upper = arima_sf["mean_ci_upper"].astype(float).tolist()
+
+    # Consolidate into a structured DataFrame
+    forecast_results = pd.DataFrame({
+        "Step": range(1, steps + 1),
+        "t": future_t_vals,
+        "Year": future_years,
+        
+        # Exponential Decay
+        "Exp_Decay_Pred": exp_preds_list,
+        "Exp_Decay_Lower_PI": exp_lower,
+        "Exp_Decay_Upper_PI": exp_upper,
+        
+        # Holt's Damped
+        "Holt_Damped_Pred": holt_preds_list,
+        "Holt_Damped_Lower_PI": holt_lower,
+        "Holt_Damped_Upper_PI": holt_upper,
+        
+        # ARIMA(1, 1, 0)
+        "ARIMA_110_Pred": arima_preds_list,
+        "ARIMA_110_Lower_PI": arima_lower,
+        "ARIMA_110_Upper_PI": arima_upper,
+    })
+
+    return forecast_results
+
+-------------------------
+
+# Womens 100m Freestyle time series analysis
+free_100women = get_time_series_data(df, 'Freestyle', '100m', 'Women')
+free_100w1, free_100w2, free_100w3, free_100w4, free_100w5 = model_summary_performance(free_100women, split_t = 18)
+f100w_p, f100w_coef = plot_gold_forecasts(free_100women, free_100w4, free_100w5, 'Freestyle', '100m', 'Women', 5)
+
+forecast_int_f100w = calculate_prediction_intervals(free_100women, free_100w4, free_100w5, steps = 5)
+
+display(free_100w2)
+display(f100w_coef)
+display(forecast_int_f100w)
+
+-------------------------
+
+# Womens 200m Backstroke time series analysis
+back_200women = get_time_series_data(df, 'Backstroke', '200m', 'Women')
+back_200w1, back_200w2, back_200w3, back_200w4, back_200w5 = model_summary_performance(back_200women, split_t = 11)
+b200w_p, b200w_coef = plot_gold_forecasts(back_200women, back_200w4, back_200w5, 'Backstroke', '200m', 'Women', 5)
+
+forecast_int_b200w = calculate_prediction_intervals(back_200women, back_200w4, back_200w5, steps = 5)
+
+display(back_200w2)
+display(b200w_coef)
+display(forecast_int_b200w)
+
+-------------------------
+
+# Womens 4x100 Medley time series analysis
+relay_400women = get_time_series_data(df, 'Medley', '4x100', 'Women')
+relay_400w1, relay_400w2, relay_400w3, relay_400w4, relay_400w5 = model_summary_performance(relay_400women, split_t = 12)
+IM100w_p, IM100w_coef = plot_gold_forecasts(relay_400women, relay_400w4, relay_400w5, 'Medley', '4x100', 'Women', 5)
+
+forecast_int_relay400w = calculate_prediction_intervals(relay_400women, relay_400w4, relay_400w5, steps = 5)
+
+display(relay_400w2)
+display(IM100w_coef)
+display(forecast_int_relay400w)
+
+-------------------------
+
+# Mens 4x100 Medley time series analysis
+relay_400men = get_time_series_data(df, 'Medley', '4x100', 'Men')
+relay_400m1, relay_400m2, relay_400m3, relay_400m4, relay_400m5 = model_summary_performance(relay_400men, split_t = 9)
+IM100m_p, IM100m_coef = plot_gold_forecasts(relay_400men, relay_400m4, relay_400m5, 'Medley', '4x100', 'Men', 5)
+
+forecast_int_relay400m = calculate_prediction_intervals(relay_400men, relay_400m4, relay_400m5, steps = 5)
+
+display(relay_400m2)
+display(IM100m_coef)
+display(forecast_int_relay400m)
+
+-------------------------
+
+# Mens 4x100 Butterfly time series analysis
+fly_200men = get_time_series_data(df, 'Butterfly', '200m', 'Men')
+fly_200m1, fly_200m2, fly_200m3, fly_200m4, fly_200m5 = model_summary_performance(fly_200men, split_t = 13)
+fly100m_p, fly100m_coef = plot_gold_forecasts(fly_200men, fly_200m4, fly_200m5, 'Butterfly', '200m', 'Men', 5)
+
+forecast_int_fly200m = calculate_prediction_intervals(fly_200men, fly_200m4, fly_200m5, steps = 5)
+
+display(fly_200m2)
+display(fly100m_coef)
+display(forecast_int_fly200m)
