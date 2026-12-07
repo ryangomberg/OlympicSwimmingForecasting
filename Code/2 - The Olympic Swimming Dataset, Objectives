@@ -1,0 +1,33 @@
+2 - The Olympic Swimming Dataset, Objectives
+
+Dashed lines indicate the cutoff for each code block.
+
+---------- CODE ----------
+
+# Importing relevant packages
+import pandas as pd
+import numpy as np
+import altair as alt
+import plotly.express as px
+from scipy import stats
+alt.data_transformers.disable_max_rows()
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import LabelEncoder, StandardScaler, OneHotEncoder
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn import preprocessing
+from datetime import date
+from time import time, strftime, gmtime
+
+# Change font type to Arial
+plt.rcParams["font.family"] = "Arial"
+
+# Replace 'PATH TO FILE' with the location of the .csv file on your device
+df = pd.read_csv(r'PATH TO FILE')
+
+df.head(5)
+
+---------- CODE ----------
+
+# Summary of table
+df.info()
