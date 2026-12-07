@@ -1,1 +1,82 @@
+3 - Preprocessing and Data Preparation
 
+Dashed lines indicate the cutoff for each code block.
+
+---------- CODE ----------
+
+# Removing extraneous and null values
+
+# Removing swimmers who did not finish, start, or got DQ'ed
+remove_results = ['Did not finish', 'Did not start', 'Disqualified']
+df = df[~df['Results'].isin(remove_results)]
+
+# Removing swimmers with null values in the Athlete and Results column
+df = df.dropna(subset = ['Athlete', 'Results'])
+
+print(df.shape)
+
+--------------------------
+
+# Converting times expressed as strings into floats
+
+def time_to_seconds(val):
+    """ Returns a float representing the amount of time in seconds, up to 2 decimal places
+        Argument: A value (val) expressing the time as a string
+        Output: A float, rounded to 2 decimal places
+    """
+
+    # Express as a string and remove any trailing spaces
+    val_str = str(val)[:8].strip()
+
+    if ':' in val_str:
+        # Ex. the format is MM:SS:mm or MM:SS.mm
+        minutes, seconds = val_str.split(':')
+        return round(int(minutes) * 60 + float(seconds), 2)
+    else:
+        try:
+            # Ex. the format is a float number of minutes
+            return float(val_str)
+        except ValueError:
+            return None
+
+# Examples using the time_to_seconds function
+print(time_to_seconds('01:54.24'))      
+print(time_to_seconds('49.24'))
+
+--------------------------
+
+df['Results'] = df['Results'].apply(time_to_seconds)
+df.head(10)
+df[(df["Gender"] == "Women") & (df["Year"] == 1972) & (df["Stroke"] == "Freestyle")]
+
+--------------------------
+
+# Number of unique values in each feature
+num_unique = df.nunique().sort_values(ascending = False)
+num_unique
+
+# Write out the number of classes for each feature; and,
+# For categorical features with fewer than 10 classes, output a list of classes
+for col in num_unique.index:
+    uniq_count = num_unique[col]
+    if uniq_count < 10:
+        uniq_vals = df[col].dropna().unique()
+        print(f"{col}: {uniq_count} ({list(uniq_vals)})")
+    else:
+        print(f"{col}: {uniq_count}")
+
+--------------------------
+
+# Counting the total of certain events
+
+# 50m freestyle
+free50_count = ((df['Stroke'] == 'Freestyle') & (df['Distance'] == '50m')).sum()
+print(f"There are {free50_count} total 50m freestyle events")
+
+# 100m freestyle
+free100_count = ((df['Stroke'] == 'Freestyle') & (df['Distance'] == '100m')).sum()
+print(f"There are {free100_count} total 100m freestyle events")
+
+# Relay
+relay_count = (df['Relay'] == 1).sum()
+print(f"There are {relay_count} total relays")
