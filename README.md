@@ -30,6 +30,13 @@ This project develops and compares time series models (Shifted Exponential Decay
 * Prediction intervals
 * $p$-values
 
+### Events
+* Womens 100m Freestyle
+* Womens 200m Backstroke
+* Womens 4x100m Medley
+* Mens 4x100m Medley
+* Mens 200m Butterfly
+
 ## Notable Results
 * Analysis on five events revealed a convex, decaying trend, where medalist times drop steeply before tapering off in the recent Olympic seasons, closely resembling a weakly stationary series
 * Concluded that implementing multi-step forecasts for gold medalist times requires adjusting for conservative estimates in historical trend curves, as univariate time series models frequently overestimate out-of-sample validation times (ME $<$ 0)
