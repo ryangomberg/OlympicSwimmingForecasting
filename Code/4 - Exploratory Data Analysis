@@ -1,0 +1,227 @@
+4 - Exploratory Data Analysis
+
+Dashed lines indicate the cutoff for each code block.
+
+---------- CODE ----------
+
+# Distribution of 50m - 1500m by stroke (non-relays)
+
+# Removing relays 
+df_norelays = df[df["Relay"] == 0]
+
+# Ensuring the correct sequential order of the Distance feature 
+# More specifically: 50m, 100m, 200m, 400m, 800m, and 1500m, in that order
+
+distance_order = sorted(
+    df_norelays['Distance'].unique(), key=lambda x: int(x.replace('m', ''))
+)
+
+# Plotting bar graph
+sns.countplot(data = df_norelays, x = 'Distance', hue = 'Stroke', order = distance_order, 
+              palette = ('#E0284A', '#2940D6', '#91f2a0', '#b691f2', '#f29191')).set_title("Count of Events by Distance")
+
+--------------------------
+
+# Distribution of 4x100 and 4x200 relays by stroke
+df_relays = df[df['Relay'] == 1]
+
+sns.countplot(data = df_relays, x = 'Distance', hue = 'Stroke',  
+              palette = ('#E0284A', '#2940D6', '#91f2a0', '#b691f2', '#f29191')).set_title("Count of Relay Events by Distance")
+
+--------------------------
+
+# Top 5 countries by medal count
+# Filter by medalists
+df_medalists = df[df['Rank'].isin([1, 2, 3])].copy()
+
+# Map Rank numbers to Medal names
+rank_map = {
+    1: "Gold", "1": "Gold", "Gold": "Gold",
+    2: "Silver", "2": "Silver", "Silver": "Silver",
+    3: "Bronze", "3": "Bronze", "Bronze": "Bronze",
+}
+df_medalists["Rank"] = df_medalists["Rank"].map(rank_map)
+df_medalists = df_medalists.dropna(subset=["Rank"])
+
+if df_medalists.empty:
+    print("No medalist rows found. Check df['Rank'] values.")
+else:
+    # Retrieve top 5 countries by total medal count
+    top_5_countries = df_medalists["Team"].value_counts().head(5).index
+
+    medal_count = (
+        df_medalists[df_medalists["Team"].isin(top_5_countries)]
+        .groupby(["Team", "Rank"])
+        .size()
+        .unstack(fill_value=0)
+        # Safely enforce column order even if a medal type has 0 rows
+        .reindex(columns=["Bronze", "Silver", "Gold"], fill_value=0)
+        # Sort rows by the top 5 order
+        .reindex(top_5_countries, fill_value=0)
+    )
+
+    # Plot stacked bar chart
+    colors = ["#cd7f32", "#c0c0c0", "#ffd700"]  # Bronze, Silver, Gold
+    ax = medal_count.plot(
+        kind="bar", stacked=True, color=colors, figsize=(8, 4)
+    )
+
+    totals = medal_count.sum(axis=1)
+
+    # Loop through each bar position and place the total text on top
+    for i, total in enumerate(totals):
+        ax.text(
+            i,
+            total + 1,
+            str(int(total)),
+            ha="center",
+            va="bottom",
+            fontweight="bold",
+        )
+
+    plt.title(
+        "Top 5 Countries by Total Medal Count", fontsize=14, fontweight="bold"
+    )
+    plt.xlabel("Country", fontsize=12)
+    plt.ylabel("Count", fontsize=12)
+    plt.xticks(rotation=0)
+    plt.legend(title="Medal", loc="upper right")
+    plt.tight_layout()
+    plt.show()
+
+--------------------------
+
+# Plotting swim times
+
+def plot_top_swimmers(df, stroke, distance, gender, season = True):
+    """ Returns a plot outlining the evolution of the fastest bronze, silver, and gold medal times
+        given a combination of classes from the Stroke, Distance, and Gender features
+        Example: 'Breaststroke', '200m', 'Women'
+        Arguments: The preprocessed dataset, Stroke, Distance, and Gender. season is assumed to be 
+        true
+        Output: A graph, plotted over olympic seasons, of the fastest times for bronze, silver, and
+        gold medalists in the specified event. If there is no such combination of stroke, distance,
+        and gender, no plot is produced
+    """
+
+    # Obtain a filtered DataFrame that matches the specified event
+    subset = df[(df["Stroke"] == stroke) & (df['Distance'] == distance) & (df['Gender'] == gender)].copy()
+    rank_map = {1: "Gold", 2: "Silver", 3: "Bronze"}
+    subset['Rank'] = subset['Rank'].map(rank_map)
+
+    if subset.empty:
+        print(f'No data found for {distance} {stroke} {gender}.')
+        return
+
+    subset = subset[subset['Rank'].isin(["Gold", "Silver", "Bronze"])]
+
+    # Group by Year and find the fastest (minimum) time
+    top_times = subset.groupby(['Year', 'Rank'])['Results'].min().reset_index()
+    top_times = top_times.sort_values('Year')
+
+    # Plot the top_times DataFrame
+    plt.figure(figsize = (10, 5))
+    plot = sns.lineplot(
+        data = top_times,
+        x = 'Year',
+        y = 'Results',
+        hue = 'Rank',
+        hue_order = ['Bronze', 'Silver', 'Gold'],
+        marker = 'o',
+        linewidth = 2.5,
+        palette = {'Gold': '#ffd700', 'Silver': '#c0c0c0', 'Bronze': '#cd7f32'}
+    )
+
+    # Title, labeling axes, and other formatting
+    plt.title(
+      f'Fastest {gender} {distance} {stroke} Times Over Olympic Seasons',
+      fontsize = 14,
+      fontweight='bold',
+      )
+    plt.xlabel('Olympic Season', fontsize = 12)
+    plt.ylabel('Time (Seconds)', fontsize = 12)
+    plt.xticks(top_times['Year'], rotation = 45)
+    plt.grid(True, linestyle = '--', alpha = 0.6)
+
+    plt.tight_layout()
+    plt.show()
+    return plot, top_times
+
+--------------------------
+
+def top_swimmers(df, stroke, distance, gender, season = True):
+    """ Returns a plot outlining the evolution of the fastest bronze, silver, and gold medal times
+        given a combination of classes from the Stroke, Distance, and Gender features
+        Example: 'Breaststroke', '200m', 'Women'
+        Arguments: The preprocessed dataset, Stroke, Distance, and Gender. season is assumed to be 
+        true
+        Output: A graph, plotted over olympic seasons, of the fastest times for bronze, silver, and
+        gold medalists in the specified event. If there is no such combination of stroke, distance,
+        and gender, no plot is produced
+    """
+
+    # Obtain a filtered DataFrame that matches the specified event
+    subset = df[(df["Stroke"] == stroke) & (df['Distance'] == distance) & (df['Gender'] == gender)].copy()
+    rank_map = {1: "Gold", 2: "Silver", 3: "Bronze"}
+    subset['Rank'] = subset['Rank'].map(rank_map)
+
+    if subset.empty:
+        print(f'No data found for {distance} {stroke} {gender}.')
+        return
+
+    subset = subset[subset['Rank'].isin(["Gold", "Silver", "Bronze"])]
+
+    # Group by Year and find the fastest (minimum) time
+    top_times = subset.groupby(['Year', 'Rank'])['Results'].min().reset_index()
+    top_times = top_times.sort_values('Year')
+    return top_times
+
+--------------------------
+
+# Medalist time evolution table for Mens 50m Freestyle
+test = top_swimmers(df, stroke = 'Freestyle', distance = '50m', gender = 'Men')
+display(test)
+
+--------------------------
+
+# Plot medalist evolution for Womens 100m Freestyle
+plot_top_swimmers(df, stroke = 'Freestyle', distance = '100m', gender = 'Women')
+
+--------------------------
+
+# Plot medalist evolution for Womens 200m Backstroke
+plot_top_swimmers(df, stroke = 'Backstroke', distance = '200m', gender = 'Women')
+
+--------------------------
+
+# Plot medalist evolution for Womens 4x100m Medley
+plot_top_swimmers(df, stroke = 'Medley', distance = '4x100', gender = 'Women')
+
+--------------------------
+
+# Plot medalist evolution for Mens 4x100m Medley
+plot_top_swimmers(df, stroke = 'Medley', distance = '4x100', gender = 'Men')
+
+--------------------------
+
+# Plot medalist evolution for Mens 200m Butterfly
+plot_top_swimmers(df, stroke = 'Butterfly', distance = '200m', gender = 'Men')
+
+--------------------------
+
+# Adding the missing gold medalist times
+r1920_1 = pd.DataFrame({"Year": [1920], "Gender": ["Women"], "Distance": ["100m"], "Stroke": ["Freestyle"], "Rank": [1], "Results": [73.60]})
+r1972_1 = pd.DataFrame({"Year": [1972], "Gender": ["Women"], "Distance": ["100m"], "Stroke": ["Freestyle"], "Rank": [1], "Results": [58.59]})
+r1984_1 = pd.DataFrame({"Year": [1984], "Gender": ["Women"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [248.34]})
+r2004_1 = pd.DataFrame({"Year": [2004], "Gender": ["Women"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [237.32]})
+r2008_1 = pd.DataFrame({"Year": [2008], "Gender": ["Women"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [232.69]})
+r2020_1 = pd.DataFrame({"Year": [2020], "Gender": ["Women"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [231.60]})
+r1984_2 = pd.DataFrame({"Year": [1984], "Gender": ["Men"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [219.30]})
+r1988_1 = pd.DataFrame({"Year": [1988], "Gender": ["Men"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [216.93]})
+r2008_2 = pd.DataFrame({"Year": [2008], "Gender": ["Men"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [209.34]})
+r2016_1 = pd.DataFrame({"Year": [2016], "Gender": ["Men"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [207.95]})
+r2020_2 = pd.DataFrame({"Year": [2020], "Gender": ["Men"], "Distance": ["4x100"], "Stroke": ["Medley"], "Rank": [1], "Results": [206.78]})
+df = (
+    pd.concat([df, r1920_1, r1972_1, r1984_1, r2004_1, r2008_1, r2008_2, r1984_2, r1988_1, r2016_1, r2020_1, r2020_2], ignore_index=True)
+    .reset_index(drop=True)
+)
