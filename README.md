@@ -14,10 +14,21 @@ This project develops and compares time series models (Shifted Exponential Decay
 
 ## Methods
 ### Preprocessing
+* Removed null values
+* Removed "Disqualified", "Did not finish", and "Did not start" from the Results feature
+* Expressed all entries in the Results feature in seconds
 
 ### Models
+* Shifted Exponential Decay
+* Holt's Damped Trend
+* ARIMA(1, 1, 0)
 
 ### Model Evaluation
+* Mean Error (ME)
+* Mean Squared Error (MSE)
+* Mean Absolute Percentage Error (MAPE)
+* Prediction intervals
+* $p$-values
 
 ## Notable Results
 * Analysis on five events revealed a convex, decaying trend, where medalist times drop steeply before tapering off in the recent Olympic seasons, closely resembling a weakly stationary series
@@ -45,13 +56,38 @@ OlympicSwimmingForecasting/
 
 ## Technologies
 ### Data
+Link to Olympic Swimming Table: https://www.kaggle.com/datasets/datasciencedonut/olympic-swimming-1912-to-2020
 
 ### Software
+* Python
+* Excel
+* PowerQuery
 
 ### Packages
-
+* Pandas
+* Numpy
+* Altair
+* Scipy (curve_fit)
+* Matplotlib
+* Sklearn
+* Seaborn
+* Datetime
+* Time
+* Plotly
+* Statsmodels (Holt, ARIMA)
 
 ## Report
 See report/OlympicSwimming.pdf
 
 ## Skills Demonstrated
+* Data Preprocessing and Cleaning
+* Data Types
+* Exploratory Data Analysis
+* Time Series Models
+* Out-of-sample validation
+* Validation metrics: ME, MSE, MAPE
+* Python Data Visualization: seaborn, matplotlib
+* Forecasting
+* Autoregressive Models
+* Moving Average Models
+* Smoothing and Exponential Smoothing
