@@ -25,6 +25,18 @@ This project develops and compares time series models (Shifted Exponential Decay
 ### Software
 
 ### Repositories/Packages
+France-Auto-Insurance-Modeling/
+│             
+├── code/
+│   ├── 2 - The Olympic Swimming Dataset, Objectives
+│   ├── 3 - Preprocessing and Data Preparation
+│   ├── 4 - Exploratory Data Analysis
+│   └── 6 - Time Series Analysis
+│
+├── report/
+│   └── FrenchMotorClaimsAnalysisRGC.pdf
+│
+└── README.md
 
 ## Report
 
