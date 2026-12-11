@@ -90,6 +90,8 @@ Link to Olympic Swimming Table: https://www.kaggle.com/datasets/datasciencedonut
 ## Dashboard
 <img width="1456" height="814" alt="Screenshot (7974)" src="https://github.com/user-attachments/assets/25f6aee2-5dca-40b0-8477-01ba6425e6e5" />
 
+Created via PowerBI
+
 ## Report
 <img width="566" height="449" alt="output_9_1" src="https://github.com/user-attachments/assets/9d3be8a8-ddbe-48c1-88c1-130fb2583301" />
 <img width="1189" height="590" alt="output_30_0" src="https://github.com/user-attachments/assets/02e002ec-e133-4334-925b-d0aee56e9fe0" />
