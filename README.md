@@ -72,6 +72,7 @@ Link to Olympic Swimming Table: https://www.kaggle.com/datasets/datasciencedonut
 * Python
 * Excel
 * PowerQuery
+* PowerBI
 
 ### Packages
 * Pandas
@@ -103,3 +104,6 @@ See report/OlympicSwimming.pdf
 * Autoregressive Models
 * Moving Average Models
 * Smoothing and Exponential Smoothing
+* DAX Measures
+* Dashboards
+* Sliders
