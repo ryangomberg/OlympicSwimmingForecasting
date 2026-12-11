@@ -1,1 +1,143 @@
+# Total Gold Medals: Calculates the total gold medals awarded in Olympic swimming history (1912 - 2020)
 
+Total Gold Medals = CALCULATE(COUNTROWS('tblOlympicSwimming'), 'tblOlympicSwimming'[Rank] = "Gold")
+
+---------------------------------------------------------------------------------------------------------
+
+# Total Silver Medals: Calculate the total silver medals awarded in Olympic swimming history (1912 - 2020)
+
+Total Silver Medals = CALCULATE(COUNTROWS('tblOlympicSwimming'), 'tblOlympicSwimming'[Rank] = "Silver")
+
+-----------------------------------------------------------------------------------------------------------
+
+# Total Bronze Medals: Calculates the total bronze medals awarded in Olympic swimming history (1912 - 2020)
+
+Total Bronze Medals = CALCULATE(COUNTROWS('tblOlympicSwimming'), 'tblOlympicSwimming'[Rank] = "Bronze")
+
+-----------------------------------------------------------------------------------------------------------
+
+# Total Medals: Calculates the total medals awarded in Olympic swimming history (1912 - 2020)
+
+Total Medals = 
+CALCULATE(
+    COUNTROWS('tblOlympicSwimming'),
+    KEEPFILTERS('tblOlympicSwimming'[Rank] IN {"Gold", "Silver", "Bronze"})
+)
+
+-----------------------------------------------------------------------------------------------------------
+
+# Event Combination: Returns an Olympic event title based on slicer inputs for Gender, Distance, and Stroke
+                     (ex. Women's 200m Freestyle)
+
+Event Combination = 
+VAR SelectedGender = SELECTEDVALUE('tblOlympicSwimming'[Gender], "All Genders")
+VAR SelectedDistance = SELECTEDVALUE('tblOlympicSwimming'[Distance], "All Distances")
+VAR SelectedStroke = SELECTEDVALUE('tblOlympicSwimming'[Stroke], "All Strokes")
+RETURN
+SelectedGender & "'s " & SelectedDistance & " " & SelectedStroke
+
+-----------------------------------------------------------------------------------------------------------
+
+# Fastest Gold Time: Returns the fastest gold medalist time based on slicer inputs for Gender, Distance, 
+                     and Stroke
+
+Fastest Gold Time = 
+CALCULATE(
+    MIN('tblOlympicSwimming'[Results]),
+    'tblOlympicSwimming'[Rank] = "Gold"
+)
+
+-----------------------------------------------------------------------------------------------------------
+
+# Fastest Gold Year: Returns the year corresponding to the fastest gold medalist time based on slicer 
+                     inputs for Gender, Distance, and Stroke
+
+Fastest Gold Year = 
+VAR BestTime = [Fastest Gold Time]
+Var BestRow = 
+    TOPN(
+        1, 
+        FILTER(
+            'tblOlympicSwimming',
+            'tblOlympicSwimming'[Rank] = "Gold" && 'tblOlympicSwimming'[Results] = BestTime
+        ),
+        'tblOlympicSwimming'[Year], ASC
+    )
+RETURN
+IF(
+    NOT ISBLANK(BestTime),
+    MAXX(BestRow, 'tblOlympicSwimming'[Year]),
+    BLANK()
+)
+
+-----------------------------------------------------------------------------------------------------------
+
+# Fastest Gold Team: Returns the team corresponding to the fastest gold medalist time based on slicer 
+                     inputs for Gender, Distance, and Stroke
+
+Fastest Gold Team = 
+VAR BestTime = [Fastest Gold Time]
+Var BestRow = 
+    TOPN(
+        1, 
+        FILTER(
+            'tblOlympicSwimming',
+            'tblOlympicSwimming'[Rank] = "Gold" && 'tblOlympicSwimming'[Results] = BestTime
+        ),
+        'tblOlympicSwimming'[Year], ASC
+    )
+RETURN
+IF(
+    NOT ISBLANK(BestTime),
+    MAXX(BestRow, 'tblOlympicSwimming'[Team]),
+    BLANK()
+)
+
+-----------------------------------------------------------------------------------------------------------
+
+# Fastest Gold Athlete(s): Returns the athlete, or athletes for relays, corresponding to the fastest gold
+                           medalist time based on slicer inputs for Gender, Distance, and Stroke
+
+Fastest Gold Athlete(s) = 
+VAR BestTime = [Fastest Gold Time]
+Var BestRow = 
+    TOPN(
+        1, 
+        FILTER(
+            'tblOlympicSwimming',
+            'tblOlympicSwimming'[Rank] = "Gold" && 'tblOlympicSwimming'[Results] = BestTime
+        ),
+        'tblOlympicSwimming'[Year], ASC
+    )
+RETURN
+IF(
+    NOT ISBLANK(BestTime),
+    COALESCE(MAXX(BestRow, 'tblOlympicSwimming'[Athlete]), MAXX(BestRow, 'tblOlympicSwimming'[Team])),
+    BLANK()
+)
+
+-----------------------------------------------------------------------------------------------------------
+
+# Gold Medalist Pct Time Decrease: Calculates the percentage decrease from the 1912 gold medalist time to 
+                                   the fastest gold medalist time based on slicer inputs for Gender,
+                                   Distance, and Stroke (ex. 38.95% for Men's 400m Freestyle)
+
+Gold Medalist Pct Time Decrease = 
+VAR FirstYear = CALCULATE(MIN('tblOlympicSwimming'[Year]), REMOVEFILTERS('tblOlympicSwimming'[Year]))
+VAR LastYear = CALCULATE(MAX('tblOlympicSwimming'[Year]), REMOVEFILTERS('tblOlympicSwimming'[Year]))
+VAR StartTime =
+    CALCULATE(
+        AVERAGE('tblOlympicSwimming'[Results]),
+        REMOVEFILTERS('tblOlympicSwimming'[Year]),
+        'tblOlympicSwimming'[Year] = FirstYear
+    )
+VAR EndTime =
+    CALCULATE(
+        [Fastest Gold Time],
+        REMOVEFILTERS('tblOlympicSwimming'[Year])
+    )
+RETURN
+IF(
+    NOT ISBLANK(StartTime) && NOT ISBLANK(EndTime) && FirstYear < LastYear && StartTime <> 0,
+    DIVIDE(StartTime - EndTime, StartTime)
+)
