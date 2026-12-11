@@ -88,7 +88,7 @@ Link to Olympic Swimming Table: https://www.kaggle.com/datasets/datasciencedonut
 * Statsmodels (Holt, ARIMA)
 
 ## Dashboard
-<img width="1456" height="814" alt="Screenshot (7974)" src="https://github.com/user-attachments/assets/25f6aee2-5dca-40b0-8477-01ba6425e6e5" />
+<img width="1452" height="814" alt="Screenshot (7975)" src="https://github.com/user-attachments/assets/2c280d96-bc34-4d0a-8bcf-0c49c56bb3fe" />
 
 Created via PowerBI
 
